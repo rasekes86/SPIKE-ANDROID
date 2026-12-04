@@ -1,28 +1,21 @@
-# SPIKE — Erizo Punk Android
+# SPIKE 3.0 — Vida Propia (modo Travieso)
 
-**Versión 2.0 — mascota chibi punky flotante para Android.**
+Mascota flotante Android en Kotlin, con el **atlas original de Spike v2** intacto: cresta rosa, chaqueta punk, tirita, pañuelo rojo y 18 poses.
 
-Spike conserva su diseño original: cresta rosa, púas negras, pendiente, tirita, chaqueta de cuero, pañuelo rojo y botas punk. La versión 2 sustituye el dibujo vectorial de prueba por **18 poses de ilustración**, con transparencia real, empaquetadas en un atlas PNG optimizado (6 × 3, 128 píxeles por frame, 128 colores) para que la mascota no tenga un rectángulo de fondo.
+## Novedades v3
+- Física local con gravedad, velocidad, saltos y rebotes en bordes.
+- Paseos autónomos, exploración, escalada simulada por bordes y escondites laterales.
+- Estados de ánimo internos: curioso, feliz, travieso, molesto, cansado y cargado.
+- Reacciones al tacto: toque normal, tres toques rápidos (se enfada), pulsación larga (se alegra), y arrastre.
+- Batería baja (<=15%): prioriza el descanso; al conectar el cargador celebra y aumenta su actividad.
+- Perfil **Travieso** integrado como personalidad predeterminada.
+- Conserva las opciones de tamaño, velocidad y la notificación de detención.
 
-## Instalar la APK en tu Android
-1. Abre [Actions → Compilar APK de Spike](https://github.com/rasekes86/SPIKE-ANDROID/actions/workflows/build-android.yml).
-2. En la última ejecución correcta, baja el artefacto **Spike-Android-APK**.
-3. Extrae `app-debug.apk` de ese ZIP e instálalo en Android.
-4. Abre Spike y autoriza **Mostrar sobre otras aplicaciones**.
-5. Pulsa **Soltar a Spike**. Puedes detenerlo desde la notificación.
+## Instalación
+Abre [GitHub Actions](https://github.com/rasekes86/SPIKE-ANDROID/actions/workflows/build-android.yml), selecciona la última compilación correcta, descarga `Spike-Android-APK`, extrae `app-debug.apk` e instálala. Permite mostrar sobre otras aplicaciones y pulsa «Soltar a Spike».
 
-## Funciones
-- Se mueve solo y ejecuta pequeños saltos, carreras repentinas y siestas.
-- Reacciona a una pulsación y puedes arrastrarlo.
-- Cambia automáticamente las imágenes según el estado.
-- Ajustes de tamaño y velocidad en la app.
-- Servicio en primer plano con notificación y opción de detenerlo.
+## Privacidad y límites
+No utiliza servicios de accesibilidad, ni accede al contenido de otras aplicaciones o a tus notificaciones. Solo usa la superposición autorizada y eventos generales de batería/carga. Los «bordes» corresponden a los límites aproximados de pantalla, no detecta iconos ni botones reales. La interacción táctil solo funciona dentro del área flotante de Spike.
 
 ## Tecnología
-Android SDK 35, Kotlin, servicio `WindowManager.TYPE_APPLICATION_OVERLAY`, motor de estados en `SpikeService.kt`, reproductor de sprites en `SpikeView.kt` y atlas en `app/src/main/assets/sprites/spike_atlas.png`. No requiere internet ni recopila datos personales. Mínimo Android 8 (API 26).
-
-## Limitaciones
-APK de depuración para pruebas. Algunas pantallas seguras ocultan las superposiciones; los fabricantes pueden detener servicios por ahorro de batería. Las animaciones son secuencias de sprites con física sencilla, no colisiones con elementos de otras apps. No se ha certificado aún mediante pruebas de campo en un dispositivo real.
-
-## Compilación
-Automática en GitHub Actions mediante `gradle assembleDebug`. También se puede abrir en Android Studio.
+Android SDK 35, Kotlin, servicio `WindowManager.TYPE_APPLICATION_OVERLAY`, motor de comportamiento en `SpikeService.kt`, atlas original en `app/src/main/assets/sprites/spike_atlas.png`. Versión mínima Android 8 (API 26). APK de depuración para pruebas. La duración del servicio puede verse afectada por restricciones de batería del fabricante.
