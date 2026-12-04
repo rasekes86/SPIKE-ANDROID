@@ -326,7 +326,8 @@ class SpikeService : Service() {
         if (now > until) {
             if (motion == Motion.CLIMB || motion == Motion.HIDE) {
                 motion = Motion.AIR
-                vy = 0f
+                x = x.coerceIn(0f, maxX())
+                vy = jumpImpulse * .38f
                 vx = direction * 45f * resources.displayMetrics.density
                 set(SpikeView.State.JUMP, 950)
             } else choose(now)
@@ -338,10 +339,11 @@ class SpikeService : Service() {
                 if (y <= 5f) { y = 5f; motion = Motion.AIR; vy = 30f; set(SpikeView.State.JUMP, 850) }
             }
             Motion.HIDE -> {
-                val target = if (hideAtRight) maxX() else 0f
+                // Slide partially off-screen while leaving a visible, draggable corner.
+                val target = if (hideAtRight) boundsW - params.width * .32f else -params.width * .68f
                 val dx = target - x
-                val step = (240f * speed * resources.displayMetrics.density * dt).coerceAtMost(abs(dx))
-                x += if (dx >= 0) step else -step
+                val distance = (240f * speed * resources.displayMetrics.density * dt).coerceAtMost(abs(dx))
+                x += if (dx >= 0) distance else -distance
                 direction = if (hideAtRight) -1 else 1
                 if (abs(dx) < 3f) state = SpikeView.State.SIT
             }
@@ -364,7 +366,7 @@ class SpikeService : Service() {
                 }
             }
         }
-        if (x <= 0f || x >= maxX()) {
+        if (motion != Motion.HIDE && (x <= 0f || x >= maxX())) {
             x = x.coerceIn(0f, maxX())
             if (motion == Motion.GROUND && state == SpikeView.State.WALK) {
                 direction = -direction
