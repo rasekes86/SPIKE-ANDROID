@@ -24,6 +24,10 @@ jobs:
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+      - name: Restaurar atlas ilustrado Spike 3.1
+        run: |
+          base64 --decode app/src/main/assets/sprites/spike_v31_atlas.png.b64 > app/src/main/assets/sprites/spike_v31_atlas.png
+          file app/src/main/assets/sprites/spike_v31_atlas.png
       - name: Compilar APK
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
