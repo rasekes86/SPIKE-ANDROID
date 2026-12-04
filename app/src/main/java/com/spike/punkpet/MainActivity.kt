@@ -31,11 +31,11 @@ class MainActivity : Activity() {
         }
         setContentView(ScrollView(this).apply { addView(root) })
         label(root,"SPIKE",40f,pink)
-        label(root,"EL ERIZO PUNK · v3.0 · VIDA PROPIA",15f,Color.LTGRAY)
+        label(root,"EL ERIZO PUNK · v3.1 · VIDA PROPIA",15f,Color.LTGRAY)
         val preview = SpikeView(this).apply { state = SpikeView.State.WAVE }
         root.addView(preview, LinearLayout.LayoutParams(-1, dp(220)))
         label(root,"¡Tu gamberro digital anda suelto!",19f,Color.WHITE)
-        label(root,"Modo Travieso: Spike salta con gravedad, rebota, trepa por los bordes, se esconde, reacciona al cargador y ahorra energía con batería baja. Puedes acariciarlo, tocarlo o arrastrarlo.",15f,Color.LTGRAY)
+        label(root,"Modo Travieso 3.1: ¡nuevas animaciones ilustradas! Spike salta, aterriza, trepa, se esconde, protesta cuando le molestas y reacciona a la batería y al cargador. Puedes acariciarlo, tocarlo o arrastrarlo.",15f,Color.LTGRAY)
         status=label(root,"",14f,pink)
         button(root,"1 · DAR PERMISO DE SUPERPOSICIÓN") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))
