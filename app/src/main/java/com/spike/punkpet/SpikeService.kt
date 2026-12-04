@@ -86,7 +86,7 @@ class SpikeService : Service() {
                 charge = newCharge
                 if (charge) {
                     mood = Mood.CHARGED
-                    set(SpikeView.State.WAVE, 2100)
+                    set(SpikeView.State.CHARGED, 2100)
                 } else {
                     mood = Mood.CURIOUS
                     set(SpikeView.State.IDLE, 1300)
@@ -235,7 +235,7 @@ class SpikeService : Service() {
                                 mood = Mood.ANNOYED
                                 tapCount = 0
                                 direction = -direction
-                                set(SpikeView.State.TOUCH, 1500)
+                                set(SpikeView.State.ANGRY, 1500)
                             } else {
                                 mood = Mood.CURIOUS
                                 set(SpikeView.State.TOUCH, 900)
@@ -262,7 +262,7 @@ class SpikeService : Service() {
         val inactive = now - lastTouch > 55000
         if (batteryPct <= 15 && !charge && roll < 75) {
             mood = Mood.TIRED; vx = 0f
-            set(SpikeView.State.SLEEP, random.nextLong(6000, 13000))
+            set(SpikeView.State.TIRED, random.nextLong(3500, 6000))
             return
         }
         if (inactive && roll < 30) {
@@ -272,7 +272,7 @@ class SpikeService : Service() {
         }
         if (charge && roll < 22) {
             mood = Mood.CHARGED
-            set(SpikeView.State.WAVE, 1600)
+            set(SpikeView.State.CHARGED, 1600)
             return
         }
         when {
@@ -309,7 +309,7 @@ class SpikeService : Service() {
                 // Run to a side and peek back from it.
                 hideAtRight = random.nextBoolean()
                 motion = Motion.HIDE
-                set(SpikeView.State.MISCHIEF, random.nextLong(2400, 4100))
+                set(SpikeView.State.HIDE, random.nextLong(2400, 4100))
             }
             else -> {
                 mood = Mood.MISCHIEVOUS
@@ -317,7 +317,7 @@ class SpikeService : Service() {
                 x = if (random.nextBoolean()) 0f else maxX()
                 direction = if (x == 0f) 1 else -1
                 vy = -120f * speed * resources.displayMetrics.density
-                set(SpikeView.State.WALK, random.nextLong(1200, 3500))
+                set(SpikeView.State.CLIMB, random.nextLong(1200, 3500))
             }
         }
     }
@@ -345,7 +345,7 @@ class SpikeService : Service() {
                 val distance = (240f * speed * resources.displayMetrics.density * dt).coerceAtMost(abs(dx))
                 x += if (dx >= 0) distance else -distance
                 direction = if (hideAtRight) -1 else 1
-                if (abs(dx) < 3f) state = SpikeView.State.SIT
+                if (abs(dx) < 3f) state = SpikeView.State.HIDE
             }
             Motion.AIR -> {
                 x += vx * dt
@@ -353,7 +353,7 @@ class SpikeService : Service() {
                 y += vy * dt
                 if (y >= maxY()) {
                     y = maxY(); vy = 0f; motion = Motion.GROUND
-                    vx = 0f; set(SpikeView.State.SIT, 600)
+                    vx = 0f; set(SpikeView.State.LAND, 500)
                 }
             }
             Motion.GROUND -> {
