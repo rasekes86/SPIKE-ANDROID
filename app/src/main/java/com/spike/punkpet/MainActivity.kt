@@ -31,11 +31,11 @@ class MainActivity : Activity() {
         }
         setContentView(ScrollView(this).apply { addView(root) })
         label(root,"SPIKE",40f,pink)
-        label(root,"EL ERIZO PUNK · v1.0",15f,Color.LTGRAY)
+        label(root,"EL ERIZO PUNK · v3.0 · VIDA PROPIA",15f,Color.LTGRAY)
         val preview = SpikeView(this).apply { state = SpikeView.State.WAVE }
         root.addView(preview, LinearLayout.LayoutParams(-1, dp(220)))
         label(root,"¡Tu gamberro digital anda suelto!",19f,Color.WHITE)
-        label(root,"Camina, corre, salta, se echa siestas y protesta cuando lo tocas. Arrástralo para moverlo.",15f,Color.LTGRAY)
+        label(root,"Modo Travieso: Spike salta con gravedad, rebota, trepa por los bordes, se esconde, reacciona al cargador y ahorra energía con batería baja. Puedes acariciarlo, tocarlo o arrastrarlo.",15f,Color.LTGRAY)
         status=label(root,"",14f,pink)
         button(root,"1 · DAR PERMISO DE SUPERPOSICIÓN") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))
@@ -65,7 +65,7 @@ class MainActivity : Activity() {
             max=100;progress=prefs.getInt("speed",50)
             setOnSeekBarChangeListener(change { prefs.edit().putInt("speed",it).apply();notifySettings() })
         })
-        label(root,"Consejo: toca a Spike para sorprenderlo o mantenlo pulsado para arrastrarlo. La notificación permite detenerlo.",14f,Color.LTGRAY)
+        label(root,"Modo Travieso activado. Una pulsación lo sorprende; tres pulsaciones seguidas lo enfadan; una pulsación larga lo mima. También puedes arrastrarlo. Spike solo detecta interacciones dentro de su propia ventana, nunca lee otras aplicaciones.",14f,Color.LTGRAY)
     }
     private fun notifySettings() { sendBroadcast(Intent(SpikeService.ACTION_SETTINGS).setPackage(packageName)) }
     private fun change(action:(Int)->Unit)=object:SeekBar.OnSeekBarChangeListener {
