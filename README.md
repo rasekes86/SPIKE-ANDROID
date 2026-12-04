@@ -1,8 +1,12 @@
-# SPIKE 3.0 — Vida Propia (modo Travieso)
+# SPIKE 3.1 — Vida Propia (modo Travieso)
 
 Mascota flotante Android en Kotlin, con el **atlas original de Spike v2** intacto: cresta rosa, chaqueta punk, tirita, pañuelo rojo y 18 poses.
 
-## Novedades v3
+## Novedades v3.1
+- **32 poses nuevas** ilustradas para trepar, esconderse, cansancio, enfado, carga y aterrizaje. Se mantiene el atlas original de 18 poses de la v2.
+- El atlas adicional se almacena en GitHub como texto Base64 y se reconstruye a PNG antes de compilar en GitHub Actions (archivo `app/src/main/assets/sprites/spike_v31_atlas.png.b64`). Para compilar localmente, decodifica ese archivo como `spike_v31_atlas.png` dentro de la misma carpeta.
+
+## Motor de Vida Propia v3
 - Física local con gravedad, velocidad, saltos y rebotes en bordes.
 - Paseos autónomos, exploración, escalada simulada por bordes y escondites laterales.
 - Estados de ánimo internos: curioso, feliz, travieso, molesto, cansado y cargado.
