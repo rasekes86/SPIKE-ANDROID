@@ -45,7 +45,7 @@ class SpikeService : Service() {
         private const val CHANNEL = "spike_punk"
     }
     private lateinit var wm: WindowManager
-    private var mascot: SpikeView? = null
+    private var mascot: SpikeRigView? = null
     private var mascotParams: WindowManager.LayoutParams? = null
     private var menu: View? = null
     private var menuParams: WindowManager.LayoutParams? = null
@@ -66,7 +66,7 @@ class SpikeService : Service() {
     private var lastCharging = false
     private var touchCount = 0
     private var lastTap = 0L
-    private var overrideState: SpikeView.State? = null
+    private var overrideState: SpikeRigView.State? = null
     private var receiverRegistered = false
     private var batteryRegistered = false
     private val density get() = resources.displayMetrics.density
@@ -88,7 +88,7 @@ class SpikeService : Service() {
             if (level >= 0 && scale > 0) batteryPct = level * 100 / scale
             val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
             charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-            if (running && charging && !lastCharging) react(SpikeView.State.CHARGED, 1800)
+            if (running && charging && !lastCharging) react(SpikeRigView.State.CHARGED, 1800)
             lastCharging = charging
         }
     }
@@ -182,7 +182,7 @@ class SpikeService : Service() {
             reset(prefs.getFloat("x", screenW * .35f), prefs.getFloat("y", screenH * .45f))
         }
         speed = physics!!.speed
-        val v = SpikeView(this)
+        val v = SpikeRigView(this)
         val lp = defaultParams(w, h)
         mascot = v
         mascotParams = lp
@@ -219,7 +219,7 @@ class SpikeService : Service() {
         lp.x = p.x.roundToInt(); lp.y = p.y.roundToInt()
         try { wm.updateViewLayout(v, lp) } catch (_: Exception) {}
     }
-    private fun react(state: SpikeView.State, durationMs: Long) {
+    private fun react(state: SpikeRigView.State, durationMs: Long) {
         overrideState = state
         actionUntil = SystemClock.uptimeMillis() + durationMs
         nextAction = actionUntil + 350
@@ -241,17 +241,17 @@ class SpikeService : Service() {
             if (v != null) {
                 v.elapsed += dt
                 v.state = when {
-                    p.mode == SpikePhysics.Mode.DRAG -> SpikeView.State.TOUCH
-                    p.mode == SpikePhysics.Mode.APPROACH || p.mode == SpikePhysics.Mode.WALK -> SpikeView.State.WALK
-                    p.mode == SpikePhysics.Mode.GRAB -> SpikeView.State.TOUCH
-                    p.mode == SpikePhysics.Mode.CLIMB -> SpikeView.State.CLIMB
-                    p.mode == SpikePhysics.Mode.HANG -> SpikeView.State.CLIMB
-                    p.mode == SpikePhysics.Mode.LEAP -> SpikeView.State.JUMP
-                    p.mode == SpikePhysics.Mode.FALL -> SpikeView.State.FALL
-                    p.mode == SpikePhysics.Mode.LAND -> SpikeView.State.LAND
-                    p.mode == SpikePhysics.Mode.HIDE || p.mode == SpikePhysics.Mode.PEEK || p.mode == SpikePhysics.Mode.EMERGE -> SpikeView.State.HIDE
+                    p.mode == SpikePhysics.Mode.DRAG -> SpikeRigView.State.TOUCH
+                    p.mode == SpikePhysics.Mode.APPROACH || p.mode == SpikePhysics.Mode.WALK -> SpikeRigView.State.WALK
+                    p.mode == SpikePhysics.Mode.GRAB -> SpikeRigView.State.TOUCH
+                    p.mode == SpikePhysics.Mode.CLIMB -> SpikeRigView.State.CLIMB
+                    p.mode == SpikePhysics.Mode.HANG -> SpikeRigView.State.CLIMB
+                    p.mode == SpikePhysics.Mode.LEAP -> SpikeRigView.State.JUMP
+                    p.mode == SpikePhysics.Mode.FALL -> SpikeRigView.State.FALL
+                    p.mode == SpikePhysics.Mode.LAND -> SpikeRigView.State.LAND
+                    p.mode == SpikePhysics.Mode.HIDE || p.mode == SpikePhysics.Mode.PEEK || p.mode == SpikePhysics.Mode.EMERGE -> SpikeRigView.State.HIDE
                     overrideState != null -> overrideState!!
-                    else -> SpikeView.State.IDLE
+                    else -> SpikeRigView.State.IDLE
                 }
                 v.facing = when {
                     p.mode == SpikePhysics.Mode.CLIMB || p.mode == SpikePhysics.Mode.GRAB ||
@@ -274,19 +274,19 @@ class SpikeService : Service() {
     private fun chooseAction(now: Long) {
         val p = physics ?: return
         if (batteryPct <= 15 && !charging && rng.nextInt(100) < 70) {
-            react(SpikeView.State.TIRED, 3600); nextAction = now + 4700; return
+            react(SpikeRigView.State.TIRED, 3600); nextAction = now + 4700; return
         }
         if (now - lastTouch > 55000 && rng.nextInt(100) < 35) {
-            react(SpikeView.State.SLEEP, 5200); nextAction = now + 5600; return
+            react(SpikeRigView.State.SLEEP, 5200); nextAction = now + 5600; return
         }
         val pick = rng.nextInt(100)
         when {
-            charging && pick < 12 -> { react(SpikeView.State.CHARGED, 1600); nextAction = now + 2100 }
+            charging && pick < 12 -> { react(SpikeRigView.State.CHARGED, 1600); nextAction = now + 2100 }
             pick < 32 -> { p.walk(if (rng.nextBoolean()) 1 else -1); nextAction = now + 3600 }
             pick < 55 -> { p.jump(if (rng.nextBoolean()) 1 else -1); nextAction = now + 2800 }
             pick < 77 -> { p.approach(if (rng.nextBoolean()) SpikePhysics.Side.RIGHT else SpikePhysics.Side.LEFT, true); nextAction = now + 7000 }
             pick < 91 -> { p.approach(if (rng.nextBoolean()) SpikePhysics.Side.RIGHT else SpikePhysics.Side.LEFT, false); nextAction = now + 6900 }
-            else -> { react(SpikeView.State.SIT, 2100); nextAction = now + 2600 }
+            else -> { react(SpikeRigView.State.SIT, 2100); nextAction = now + 2600 }
         }
     }
     private fun demo(which: String) {
@@ -298,8 +298,8 @@ class SpikeService : Service() {
             "hide" -> p.approach(if (p.x > p.maxX / 2f) SpikePhysics.Side.RIGHT else SpikePhysics.Side.LEFT, false)
             "jump" -> { p.reset(p.x, p.floorY); p.jump(1) }
             "land" -> { p.reset(p.x, (p.floorY - 180f * density).coerceAtLeast(0f)); p.drop() }
-            "angry" -> react(SpikeView.State.ANGRY, 1900)
-            "charge" -> react(SpikeView.State.CHARGED, 1900)
+            "angry" -> react(SpikeRigView.State.ANGRY, 1900)
+            "charge" -> react(SpikeRigView.State.CHARGED, 1900)
         }
         nextAction = SystemClock.uptimeMillis() + 7000
     }
@@ -354,8 +354,8 @@ class SpikeService : Service() {
                         lastTap = lastTouch
                         if (touchCount >= 3) {
                             touchCount = 0
-                            react(SpikeView.State.ANGRY, 1600)
-                        } else react(SpikeView.State.TOUCH, 950)
+                            react(SpikeRigView.State.ANGRY, 1600)
+                        } else react(SpikeRigView.State.TOUCH, 950)
                     }
                     return true
                 }
