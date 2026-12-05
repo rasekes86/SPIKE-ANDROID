@@ -9,7 +9,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -21,65 +24,59 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-/** Spike 3.2 — natural screen-edge movement, explicit landing and visible animation demos. */
+/**
+ * Spike 4: a deterministic screen-surface character.
+ * No accessibility APIs, no screen capture, no observation of other apps.
+ */
 class SpikeService : Service() {
     companion object {
         const val ACTION_STOP = "com.spike.punkpet.STOP"
+        const val ACTION_HIDE = "com.spike.punkpet.HIDE"
+        const val ACTION_SHOW = "com.spike.punkpet.SHOW"
         const val ACTION_SETTINGS = "com.spike.punkpet.SETTINGS"
         const val ACTION_DEMO = "com.spike.punkpet.DEMO"
         const val EXTRA_DEMO = "behavior"
         private const val CHANNEL = "spike_punk"
     }
-
-    private enum class Motion { REST, WALK, DASH, AIR, LAND, APPROACH_CLIMB, CLIMB, APPROACH_HIDE, HIDDEN, EMERGE }
     private lateinit var wm: WindowManager
-    private lateinit var view: SpikeView
-    private lateinit var params: WindowManager.LayoutParams
-    private val handler = Handler(Looper.getMainLooper())
-    private val random = Random.Default
+    private var mascot: SpikeView? = null
+    private var mascotParams: WindowManager.LayoutParams? = null
+    private var menu: View? = null
+    private var menuParams: WindowManager.LayoutParams? = null
+    private var physics: SpikePhysics? = null
+    private val ui = Handler(Looper.getMainLooper())
+    private val rng = Random.Default
     private var running = false
+    private var hidden = false
     private var dragging = false
-    private var x = 70f
-    private var y = 270f
-    private var vx = 0f
-    private var vy = 0f
-    private var speed = 1f
-    private var sizePx = 160
-    private var boundsW = 900
-    private var boundsH = 1800
-    private var direction = 1
-    private var wallRight = true
-    private var motion = Motion.REST
-    private var state = SpikeView.State.IDLE
-    private var until = 0L
-    private var lastTouch = SystemClock.uptimeMillis()
+    private var gestureMenuTriggered = false
+    private var actionUntil = 0L
+    private var nextAction = 0L
     private var lastTick = 0L
-    private var tapCount = 0
-    private var lastTap = 0L
-    private var charging = false
+    private var lastTouch = 0L
+    private var speed = 1f
     private var batteryPct = 100
-    private var settingsRegistered = false
+    private var charging = false
+    private var lastCharging = false
+    private var touchCount = 0
+    private var lastTap = 0L
+    private var overrideState: SpikeView.State? = null
+    private var receiverRegistered = false
     private var batteryRegistered = false
-    private var savedPrefs: android.content.SharedPreferences? = null
-
     private val density get() = resources.displayMetrics.density
-    private val gravityAccel get() = 950f * density
-    private val leapVelocity get() = -430f * density
-    private fun maxX() = (boundsW - params.width).coerceAtLeast(0).toFloat()
-    private fun maxY() = (boundsH - params.height).coerceAtLeast(0).toFloat()
-    private fun ground() = y >= maxY() - 2f
-    private fun now() = SystemClock.uptimeMillis()
-    private fun set(s: SpikeView.State, duration: Long) { state = s; until = now() + duration }
+    private val prefs by lazy { getSharedPreferences("spike", MODE_PRIVATE) }
 
-    private val receiver = object : BroadcastReceiver() {
+    private val inputReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, intent: Intent?) {
             when (intent?.action) {
-                ACTION_SETTINGS -> readSettings()
-                ACTION_DEMO -> if (running) demo(intent.getStringExtra(EXTRA_DEMO) ?: "")
+                ACTION_SETTINGS -> updateSettings()
+                ACTION_DEMO -> demo(intent.getStringExtra(EXTRA_DEMO) ?: "")
             }
         }
     }
@@ -90,311 +87,338 @@ class SpikeService : Service() {
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
             if (level >= 0 && scale > 0) batteryPct = level * 100 / scale
             val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-            val plugged = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-            if (plugged != charging && running && !dragging && motion == Motion.REST) {
-                set(if (plugged) SpikeView.State.CHARGED else SpikeView.State.IDLE, 2000L)
-            }
-            charging = plugged
-        }
-    }
-    private val tick = object : Runnable {
-        override fun run() {
-            if (!running) return
-            val n = now()
-            val dt = ((n - lastTick) / 1000f).coerceIn(.005f, .05f)
-            lastTick = n
-            if (!dragging) step(n, dt)
-            view.elapsed += dt
-            view.state = state
-            view.facing = direction
-            view.invalidate()
-            handler.postDelayed(this, 40)
+            charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+            if (running && charging && !lastCharging) react(SpikeView.State.CHARGED, 1800)
+            lastCharging = charging
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Spike está activo", NotificationManager.IMPORTANCE_LOW))
-        startForeground(29, notification())
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val filters = IntentFilter().apply { addAction(ACTION_SETTINGS); addAction(ACTION_DEMO) }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filters, RECEIVER_NOT_EXPORTED)
-        else registerReceiver(receiver, filters)
-        settingsRegistered = true
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Spike · Vida Propia", NotificationManager.IMPORTANCE_LOW)
+        )
+        startForeground(29, notification())
+        val filter = IntentFilter().apply { addAction(ACTION_SETTINGS); addAction(ACTION_DEMO) }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(inputReceiver, filter, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(inputReceiver, filter)
+        receiverRegistered = true
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         batteryRegistered = true
     }
+    private fun pendingAction(action: String, request: Int): PendingIntent =
+        PendingIntent.getService(this, request, Intent(this, SpikeService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     private fun notification(): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val stop = PendingIntent.getService(this, 1, Intent(this, SpikeService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_spike).setContentTitle("Spike · Vida Propia")
-            .setContentText("Trepa en bordes reales y salta con física")
+            .setSmallIcon(R.drawable.ic_spike)
+            .setContentTitle(if (hidden) "Spike está escondido" else "Spike 4.0 · Vida Propia")
+            .setContentText(if (hidden) "Pulsa Mostrar para recuperarlo" else "Mantén pulsado a Spike para abrir el menú")
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Detener", stop).build())
-            .setOngoing(true).build()
+            .addAction(Notification.Action.Builder(null, if (hidden) "Mostrar" else "Ocultar",
+                pendingAction(if (hidden) ACTION_SHOW else ACTION_HIDE, 1)).build())
+            .addAction(Notification.Action.Builder(null, "Cerrar", pendingAction(ACTION_STOP, 2)).build())
+            .setOngoing(true)
+            .build()
     }
+    private fun refreshNotification() = getSystemService(NotificationManager::class.java).notify(29, notification())
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        when (intent?.action) {
+            ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+            ACTION_HIDE -> { hideMascot(); return START_NOT_STICKY }
+            ACTION_SHOW -> { showMascot(); return START_NOT_STICKY }
+        }
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
-        if (!running) show()
-        return START_STICKY
+        if (!running) showMascot()
+        return START_NOT_STICKY
     }
-    private fun measureBounds() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            val b = wm.currentWindowMetrics.bounds
-            boundsW = b.width().coerceAtLeast(params.width)
-            boundsH = b.height().coerceAtLeast(params.height)
-        } else {
-            val dm = resources.displayMetrics
-            boundsW = dm.widthPixels.coerceAtLeast(params.width)
-            boundsH = dm.heightPixels.coerceAtLeast(params.height)
+    private fun dimensions(): Pair<Float, Float> {
+        val metrics = if (Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds else null
+        return if (metrics != null) Pair(metrics.width().toFloat(), metrics.height().toFloat())
+        else Pair(resources.displayMetrics.widthPixels.toFloat(), resources.displayMetrics.heightPixels.toFloat())
+    }
+    private fun defaultParams(width: Int, height: Int): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(width, height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START; setTitle("Spike") }
+    private fun sizePx(): Int = ((78 + prefs.getInt("size", 38) * .75f) * density).roundToInt()
+    private fun updateSettings() {
+        speed = .55f + prefs.getInt("speed", 50) * .014f
+        val p = physics ?: return
+        val w = sizePx()
+        val h = (w * 1.12f).roundToInt()
+        val lp = mascotParams ?: return
+        lp.width = w; lp.height = h
+        val (screenW, screenH) = dimensions()
+        // Engine width and height are immutable: rebuild while retaining position and state.
+        physics = SpikePhysics(screenW, screenH, w.toFloat(), h.toFloat()).apply {
+            this.speed = this@SpikeService.speed
+            reset(p.x, p.y)
         }
+        position()
     }
-    private fun clampPosition() {
-        x = x.coerceIn(0f, maxX())
-        y = y.coerceIn(0f, maxY())
+    private fun persist() {
+        val p = physics ?: return
+        prefs.edit().putFloat("x", p.x.coerceIn(0f, p.maxX))
+            .putFloat("y", p.y.coerceIn(0f, p.floorY)).apply()
     }
-    private fun readSettings() {
-        val pref = getSharedPreferences("spike", MODE_PRIVATE)
-        sizePx = ((85 + pref.getInt("size", 50) * .85f) * density).roundToInt()
-        speed = .45f + pref.getInt("speed", 50) * .018f
-        if (::params.isInitialized && running) {
-            params.width = sizePx; params.height = (sizePx * 1.14f).roundToInt()
-            measureBounds()
-            clampPosition()
-            update()
+    private fun showMascot() {
+        if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
+        if (mascot != null) {
+            hidden = false
+            refreshNotification()
+            return
         }
-    }
-    private fun update() {
-        if (!running) return
-        params.x = x.roundToInt(); params.y = y.roundToInt()
-        try { wm.updateViewLayout(view, params) } catch (_: Exception) { }
-    }
-    private fun persist() { savedPrefs?.edit()?.putFloat("x", x.coerceIn(0f, maxX()))?.putFloat("y", y.coerceIn(0f, maxY()))?.apply() }
-    private fun show() {
-        view = SpikeView(this)
-        params = WindowManager.LayoutParams(160, 184, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; setTitle("Spike mascota") }
-        readSettings()
-        params.width = sizePx; params.height = (sizePx * 1.14f).roundToInt()
-        measureBounds()
-        savedPrefs = getSharedPreferences("spike", MODE_PRIVATE)
-        val pref = savedPrefs!!
-        x = pref.getFloat("x", 70f)
-        y = pref.getFloat("y", 270f)
-        clampPosition()
-        params.x = x.roundToInt(); params.y = y.roundToInt()
-        view.setOnTouchListener(object : View.OnTouchListener {
-            var startX = 0f; var startY = 0f
-            var touchX = 0f; var touchY = 0f
-            var startTime = 0L
-            var moved = false
-            override fun onTouch(v: View, e: MotionEvent): Boolean {
-                when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        dragging = true
-                        startTime = now()
-                        lastTouch = startTime
-                        moved = false
-                        startX = x; startY = y
-                        touchX = e.rawX; touchY = e.rawY
-                        return true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = e.rawX - touchX; val dy = e.rawY - touchY
-                        if (abs(dx) > 10 || abs(dy) > 10) moved = true
-                        if (moved) {
-                            x = (startX + dx).coerceIn(0f, maxX())
-                            y = (startY + dy).coerceIn(0f, maxY())
-                            update()
-                        }
-                        return true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        dragging = false
-                        lastTouch = now()
-                        vx = 0f; vy = 0f
-                        if (moved) {
-                            // Gravity resumes from the precise release point. No snap to floor.
-                            motion = Motion.AIR
-                            set(SpikeView.State.FALL, 800)
-                        } else {
-                            motion = Motion.REST
-                            if (e.actionMasked == MotionEvent.ACTION_UP) {
-                                tapCount = if (now() - lastTap < 1500) tapCount + 1 else 1
-                                lastTap = now()
-                                if (now() - startTime >= 600) {
-                                    tapCount = 0
-                                    set(SpikeView.State.WAVE, 1600)
-                                } else if (tapCount >= 3) {
-                                    tapCount = 0
-                                    direction = -direction
-                                    set(SpikeView.State.ANGRY, 1700)
-                                } else set(SpikeView.State.TOUCH, 1100)
-                            }
-                        }
-                        persist()
-                        return true
-                    }
-                }
-                return true
-            }
-        })
+        val w = sizePx()
+        val h = (w * 1.12f).roundToInt()
+        val (screenW, screenH) = dimensions()
+        physics = SpikePhysics(screenW, screenH, w.toFloat(), h.toFloat()).apply {
+            speed = .55f + prefs.getInt("speed", 50) * .014f
+            reset(prefs.getFloat("x", screenW * .35f), prefs.getFloat("y", screenH * .45f))
+        }
+        speed = physics!!.speed
+        val v = SpikeView(this)
+        val lp = defaultParams(w, h)
+        mascot = v
+        mascotParams = lp
+        v.setOnTouchListener(touchListener())
         try {
-            wm.addView(view, params)
+            wm.addView(v, lp)
+            hidden = false
             running = true
-            lastTick = now()
-            motion = Motion.AIR
-            set(SpikeView.State.WAVE, 1200)
-            handler.post(tick)
-        } catch (_: Exception) { stopSelf() }
-    }
-    private fun startWalk(dash: Boolean = false) {
-        direction = if (random.nextBoolean()) 1 else -1
-        vx = direction * (if (dash) 170f else 75f) * density * speed
-        motion = if (dash) Motion.DASH else Motion.WALK
-        set(if (dash) SpikeView.State.MISCHIEF else SpikeView.State.WALK, random.nextLong(1200L, 3000L))
-    }
-    private fun launchJump(directionOverride: Int? = null, impulse: Float = 1f) {
-        direction = directionOverride ?: if (random.nextBoolean()) 1 else -1
-        vx = direction * 68f * density * speed
-        vy = leapVelocity * impulse
-        motion = Motion.AIR
-        set(SpikeView.State.JUMP, 2000)
-    }
-    private fun approachWall(climb: Boolean) {
-        // Never teleport: walk all the way to the wall before climbing or hiding.
-        wallRight = if (x < maxX() * .28f) false else if (x > maxX() * .72f) true else random.nextBoolean()
-        direction = if (wallRight) 1 else -1
-        vx = direction * 115f * density * speed
-        motion = if (climb) Motion.APPROACH_CLIMB else Motion.APPROACH_HIDE
-        set(SpikeView.State.WALK, 10000)
-    }
-    private fun choose(n: Long) {
-        if (batteryPct <= 15 && !charging && random.nextInt(100) < 70) {
-            motion = Motion.REST; set(SpikeView.State.TIRED, random.nextLong(2500, 6500)); return
+            lastTick = SystemClock.uptimeMillis()
+            nextAction = lastTick + 1700L
+            position()
+            ui.removeCallbacks(frame)
+            ui.post(frame)
+            refreshNotification()
+        } catch (_: Exception) {
+            mascot = null; mascotParams = null
+            stopSelf()
         }
-        if (n - lastTouch > 60000 && random.nextInt(100) < 35) {
-            motion = Motion.REST; set(SpikeView.State.SLEEP, random.nextLong(4500, 9000)); return
+    }
+    private fun hideMascot() {
+        dismissMenu()
+        persist()
+        mascot?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        mascot = null; mascotParams = null; physics = null
+        running = false
+        hidden = true
+        ui.removeCallbacks(frame)
+        refreshNotification()
+    }
+    private fun position() {
+        val p = physics ?: return
+        val lp = mascotParams ?: return
+        val v = mascot ?: return
+        lp.x = p.x.roundToInt(); lp.y = p.y.roundToInt()
+        try { wm.updateViewLayout(v, lp) } catch (_: Exception) {}
+    }
+    private fun react(state: SpikeView.State, durationMs: Long) {
+        overrideState = state
+        actionUntil = SystemClock.uptimeMillis() + durationMs
+        nextAction = actionUntil + 350
+    }
+
+    private val frame = object : Runnable {
+        override fun run() {
+            if (!running) return
+            val now = SystemClock.uptimeMillis()
+            val dt = ((now - lastTick) / 1000f).coerceIn(.001f, .043f)
+            lastTick = now
+            val p = physics ?: return
+            if (!dragging && menu == null) {
+                p.advance(dt)
+                if (p.mode == SpikePhysics.Mode.REST && now > nextAction) chooseAction(now)
+            }
+            if (overrideState != null && now > actionUntil) overrideState = null
+            val v = mascot
+            if (v != null) {
+                v.elapsed += dt
+                v.state = when {
+                    p.mode == SpikePhysics.Mode.DRAG -> SpikeView.State.TOUCH
+                    p.mode == SpikePhysics.Mode.APPROACH || p.mode == SpikePhysics.Mode.WALK -> SpikeView.State.WALK
+                    p.mode == SpikePhysics.Mode.GRAB -> SpikeView.State.TOUCH
+                    p.mode == SpikePhysics.Mode.CLIMB -> SpikeView.State.CLIMB
+                    p.mode == SpikePhysics.Mode.HANG -> SpikeView.State.CLIMB
+                    p.mode == SpikePhysics.Mode.LEAP -> SpikeView.State.JUMP
+                    p.mode == SpikePhysics.Mode.FALL -> SpikeView.State.FALL
+                    p.mode == SpikePhysics.Mode.LAND -> SpikeView.State.LAND
+                    p.mode == SpikePhysics.Mode.HIDE || p.mode == SpikePhysics.Mode.PEEK || p.mode == SpikePhysics.Mode.EMERGE -> SpikeView.State.HIDE
+                    overrideState != null -> overrideState!!
+                    else -> SpikeView.State.IDLE
+                }
+                v.facing = when {
+                    p.mode == SpikePhysics.Mode.CLIMB || p.mode == SpikePhysics.Mode.GRAB ||
+                        p.mode == SpikePhysics.Mode.HANG -> if (p.side == SpikePhysics.Side.RIGHT) 1 else -1
+                    p.vx > 0.1f -> 1
+                    p.vx < -0.1f -> -1
+                    else -> v.facing
+                }
+                v.rotationDegrees = when (p.mode) {
+                    SpikePhysics.Mode.CLIMB, SpikePhysics.Mode.HANG -> if (p.side == SpikePhysics.Side.RIGHT) -10f else 10f
+                    SpikePhysics.Mode.FALL -> (p.vx / 20f).coerceIn(-12f,12f)
+                    else -> 0f
+                }
+                v.invalidate()
+            }
+            position()
+            ui.postDelayed(this, 33L)
         }
-        val r = random.nextInt(100)
+    }
+    private fun chooseAction(now: Long) {
+        val p = physics ?: return
+        if (batteryPct <= 15 && !charging && rng.nextInt(100) < 70) {
+            react(SpikeView.State.TIRED, 3600); nextAction = now + 4700; return
+        }
+        if (now - lastTouch > 55000 && rng.nextInt(100) < 35) {
+            react(SpikeView.State.SLEEP, 5200); nextAction = now + 5600; return
+        }
+        val pick = rng.nextInt(100)
         when {
-            charging && r < 15 -> { motion = Motion.REST; set(SpikeView.State.CHARGED, 2100) }
-            r < 16 -> { motion = Motion.REST; set(SpikeView.State.IDLE, 1300) }
-            r < 37 -> startWalk()
-            r < 60 -> launchJump()
-            r < 72 -> approachWall(true)
-            r < 83 -> approachWall(false)
-            r < 93 -> startWalk(dash = true)
-            else -> { motion = Motion.REST; set(SpikeView.State.SIT, 2100) }
+            charging && pick < 12 -> { react(SpikeView.State.CHARGED, 1600); nextAction = now + 2100 }
+            pick < 32 -> { p.walk(if (rng.nextBoolean()) 1 else -1); nextAction = now + 3600 }
+            pick < 55 -> { p.jump(if (rng.nextBoolean()) 1 else -1); nextAction = now + 2800 }
+            pick < 77 -> { p.approach(if (rng.nextBoolean()) SpikePhysics.Side.RIGHT else SpikePhysics.Side.LEFT, true); nextAction = now + 7000 }
+            pick < 91 -> { p.approach(if (rng.nextBoolean()) SpikePhysics.Side.RIGHT else SpikePhysics.Side.LEFT, false); nextAction = now + 6900 }
+            else -> { react(SpikeView.State.SIT, 2100); nextAction = now + 2600 }
         }
     }
     private fun demo(which: String) {
+        val p = physics ?: return
         if (dragging) return
+        dismissMenu()
         when (which) {
-            "jump" -> { if (!ground()) { y = maxY(); vy = 0f }; launchJump() }
-            "climb" -> { if (!ground()) { y = maxY(); vy = 0f }; approachWall(true) }
-            "hide" -> { if (!ground()) { y = maxY(); vy = 0f }; approachWall(false) }
-            "angry" -> { motion = Motion.REST; set(SpikeView.State.ANGRY, 2200) }
-            "charge" -> { motion = Motion.REST; set(SpikeView.State.CHARGED, 2400) }
-            "land" -> { motion = Motion.AIR; y = (maxY() - 140 * density).coerceAtLeast(0f); vx = 0f; vy = 60f * density; set(SpikeView.State.FALL, 1200) }
+            "climb" -> p.approach(if (p.x > p.maxX / 2f) SpikePhysics.Side.RIGHT else SpikePhysics.Side.LEFT, true)
+            "hide" -> p.approach(if (p.x > p.maxX / 2f) SpikePhysics.Side.RIGHT else SpikePhysics.Side.LEFT, false)
+            "jump" -> { p.reset(p.x, p.floorY); p.jump(1) }
+            "land" -> { p.reset(p.x, (p.floorY - 180f * density).coerceAtLeast(0f)); p.drop() }
+            "angry" -> react(SpikeView.State.ANGRY, 1900)
+            "charge" -> react(SpikeView.State.CHARGED, 1900)
         }
+        nextAction = SystemClock.uptimeMillis() + 7000
     }
-    private fun step(n: Long, dt: Float) {
-        when (motion) {
-            Motion.AIR -> {
-                x += vx * dt
-                vy += gravityAccel * dt
-                y += vy * dt
-                // Visible ascent and descent have different sprite sequences.
-                state = if (vy < 0f) SpikeView.State.JUMP else SpikeView.State.FALL
-                if (x <= 0f || x >= maxX()) {
-                    x = x.coerceIn(0f, maxX())
-                    vx = -vx * .48f
-                    direction = if (vx >= 0f) 1 else -1
-                }
-                if (y < 0f) { y = 0f; vy = abs(vy) * .3f }
-                if (y >= maxY()) {
-                    y = maxY(); vy = 0f; vx = 0f
-                    motion = Motion.LAND
-                    set(SpikeView.State.LAND, 520)
-                }
+    private fun touchListener(): View.OnTouchListener = object : View.OnTouchListener {
+        var downX = 0f; var downY = 0f; var originX = 0f; var originY = 0f
+        var downTime = 0L; var moved = false
+        val longPress = Runnable {
+            if (dragging && !moved) {
+                gestureMenuTriggered = true
+                dragging = false
+                openMenu()
             }
-            Motion.LAND -> if (n >= until) { motion = Motion.REST; set(SpikeView.State.IDLE, 550) }
-            Motion.WALK, Motion.DASH -> {
-                x += vx * dt
-                if (x <= 0f || x >= maxX()) {
-                    x = x.coerceIn(0f, maxX())
-                    vx = -vx; direction = -direction
+        }
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            val p = physics ?: return false
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dismissMenu()
+                    downTime = SystemClock.uptimeMillis()
+                    downX = e.rawX; downY = e.rawY
+                    originX = p.x; originY = p.y
+                    moved = false; gestureMenuTriggered = false
+                    dragging = true
+                    lastTouch = downTime
+                    ui.postDelayed(longPress, 650L)
+                    return true
                 }
-                if (n >= until) { motion = Motion.REST; set(SpikeView.State.IDLE, 450) }
-            }
-            Motion.APPROACH_CLIMB, Motion.APPROACH_HIDE -> {
-                val target = if (wallRight) maxX() else 0f
-                val stepX = 130f * density * speed * dt
-                x += (target - x).coerceIn(-stepX, stepX)
-                state = SpikeView.State.WALK
-                if (abs(x - target) < 1.5f) {
-                    x = target
-                    direction = if (wallRight) 1 else -1
-                    if (motion == Motion.APPROACH_CLIMB) {
-                        motion = Motion.CLIMB
-                        set(SpikeView.State.CLIMB, 2100)
-                    } else {
-                        motion = Motion.HIDDEN
-                        set(SpikeView.State.HIDE, 2800)
+                MotionEvent.ACTION_MOVE -> {
+                    if (gestureMenuTriggered) return true
+                    val dx = e.rawX - downX; val dy = e.rawY - downY
+                    if (abs(dx) > 10 * density || abs(dy) > 10 * density) {
+                        moved = true
+                        ui.removeCallbacks(longPress)
                     }
+                    if (moved) {
+                        p.beginDrag()
+                        p.dragTo(originX + dx, originY + dy)
+                        position()
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    ui.removeCallbacks(longPress)
+                    dragging = false
+                    lastTouch = SystemClock.uptimeMillis()
+                    if (gestureMenuTriggered) return true
+                    if (moved) {
+                        p.releaseDrag()
+                        persist()
+                    } else if (e.actionMasked == MotionEvent.ACTION_UP) {
+                        touchCount = if (lastTouch - lastTap < 1200L) touchCount + 1 else 1
+                        lastTap = lastTouch
+                        if (touchCount >= 3) {
+                            touchCount = 0
+                            react(SpikeView.State.ANGRY, 1600)
+                        } else react(SpikeView.State.TOUCH, 950)
+                    }
+                    return true
                 }
             }
-            Motion.CLIMB -> {
-                // Must remain flush against the actual left/right screen edge.
-                x = if (wallRight) maxX() else 0f
-                direction = if (wallRight) 1 else -1
-                y = (y - 115f * density * speed * dt).coerceAtLeast(0f)
-                if (n >= until || y < 5f) {
-                    launchJump(if (wallRight) -1 else 1, .6f)
-                }
-            }
-            Motion.HIDDEN -> {
-                // The device screen itself clips Spike; no fake vertical wall in art.
-                val target = if (wallRight) boundsW - params.width * .35f else -params.width * .65f
-                x += (target - x).coerceIn(-140f * density * dt, 140f * density * dt)
-                state = SpikeView.State.HIDE
-                if (n >= until) { motion = Motion.EMERGE; set(SpikeView.State.HIDE, 1100) }
-            }
-            Motion.EMERGE -> {
-                val target = if (wallRight) maxX() else 0f
-                x += (target - x).coerceIn(-180f * density * dt, 180f * density * dt)
-                if (abs(x - target) < 1.5f) {
-                    x = target; motion = Motion.REST; set(SpikeView.State.WAVE, 1300)
-                }
-            }
-            Motion.REST -> {
-                if (!ground()) {
-                    motion = Motion.AIR; vy = 0f; vx = 0f
-                } else if (n >= until) choose(n)
-            }
+            return true
         }
-        update()
     }
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig)
-        if (running) {
-            measureBounds(); clampPosition()
-            motion = Motion.AIR; vy = 0f; vx = 0f
-            update()
+    private fun openMenu() {
+        val p = physics ?: return
+        if (menu != null) return
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 12, 12, 12)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(38, 29, 48))
+                cornerRadius = 16f * density
+                setStroke((1.5f * density).roundToInt(), Color.rgb(244, 78, 159))
+            }
         }
+        fun item(title: String, click: () -> Unit) {
+            container.addView(TextView(this).apply {
+                text = title
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                setPadding((14*density).toInt(), (10*density).toInt(),
+                    (14*density).toInt(), (10*density).toInt())
+                setOnClickListener { click() }
+            })
+        }
+        item("Volver") { dismissMenu() }
+        item("Ocultar Spike") { dismissMenu(); hideMascot() }
+        item("Cerrar Spike") { dismissMenu(); stopSelf() }
+        val mw = (170 * density).roundToInt()
+        val mh = (160 * density).roundToInt()
+        val lp = defaultParams(mw, mh)
+        lp.x = (p.x + p.width * .5f - mw * .5f).roundToInt().coerceIn(0, (p.screenWidth.toInt() - mw).coerceAtLeast(0))
+        lp.y = (p.y - mh).roundToInt().coerceIn(0, (p.screenHeight.toInt() - mh).coerceAtLeast(0))
+        try {
+            wm.addView(container, lp)
+            menu = container
+            menuParams = lp
+        } catch (_: Exception) {}
+    }
+    private fun dismissMenu() {
+        menu?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        menu = null; menuParams = null
+    }
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        dismissMenu()
+        val p = physics ?: return
+        val (w, h) = dimensions()
+        p.resize(w, h)
+        position()
     }
     override fun onDestroy() {
+        dismissMenu()
         persist()
-        running = false
-        handler.removeCallbacksAndMessages(null)
-        if (settingsRegistered) unregisterReceiver(receiver)
+        ui.removeCallbacksAndMessages(null)
+        mascot?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        mascot = null
+        if (receiverRegistered) unregisterReceiver(inputReceiver)
         if (batteryRegistered) unregisterReceiver(batteryReceiver)
-        if (::view.isInitialized) try { wm.removeView(view) } catch (_: Exception) { }
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
