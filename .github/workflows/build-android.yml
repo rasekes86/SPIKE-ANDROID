@@ -28,6 +28,8 @@ jobs:
         run: |
           base64 --decode app/src/main/assets/sprites/spike_v31_atlas.png.b64 > app/src/main/assets/sprites/spike_v31_atlas.png
           file app/src/main/assets/sprites/spike_v31_atlas.png
+      - name: Pruebas automáticas de físicas
+        run: gradle --no-daemon testDebugUnitTest
       - name: Compilar APK
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
