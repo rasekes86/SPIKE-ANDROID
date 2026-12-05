@@ -20,8 +20,11 @@ class SpikePhysicsTest {
     @Test fun leftSideCannotCreateInteriorClimbingWall() {
         val p = model()
         p.approach(SpikePhysics.Side.LEFT, true)
-        repeat(300) { p.advance(.03f) }
-        assertTrue(p.mode != SpikePhysics.Mode.APPROACH)
+        repeat(300) { if (p.mode == SpikePhysics.Mode.APPROACH) p.advance(.03f) }
+        assertEquals(SpikePhysics.Mode.GRAB, p.mode)
+        assertEquals(0f, p.x, .1f)
+        repeat(15) { p.advance(.03f) }
+        assertEquals(SpikePhysics.Mode.CLIMB, p.mode)
         assertEquals(0f, p.x, .1f)
     }
     @Test fun jumpHasAscendingFallingAndLandingPhases() {
