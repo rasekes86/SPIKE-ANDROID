@@ -1,25 +1,23 @@
-# SPIKE 3.1 — Vida Propia (modo Travieso)
+# SPIKE 3.2 — movimiento natural y animaciones verificables
 
-Mascota flotante Android en Kotlin, con el **atlas original de Spike v2** intacto: cresta rosa, chaqueta punk, tirita, pañuelo rojo y 18 poses.
+Esta revisión corrige el movimiento artificial de la versión 3.1. Conserva el atlas original de 18 poses y las 32 poses extra de Vida Propia, pero elimina las barras de pared **dibujadas dentro de los fotogramas**. El borde de referencia ahora es el lateral real de la pantalla.
 
-## Novedades v3.1
-- **32 poses nuevas** ilustradas para trepar, esconderse, cansancio, enfado, carga y aterrizaje. Se mantiene el atlas original de 18 poses de la v2.
-- El atlas adicional se almacena en GitHub como texto Base64 y se reconstruye a PNG antes de compilar en GitHub Actions (archivo `app/src/main/assets/sprites/spike_v31_atlas.png.b64`). Para compilar localmente, decodifica ese archivo como `spike_v31_atlas.png` dentro de la misma carpeta.
+## Cambios
 
-## Motor de Vida Propia v3
-- Física local con gravedad, velocidad, saltos y rebotes en bordes.
-- Paseos autónomos, exploración, escalada simulada por bordes y escondites laterales.
-- Estados de ánimo internos: curioso, feliz, travieso, molesto, cansado y cargado.
-- Reacciones al tacto: toque normal, tres toques rápidos (se enfada), pulsación larga (se alegra), y arrastre.
-- Batería baja (<=15%): prioriza el descanso; al conectar el cargador celebra y aumenta su actividad.
-- Perfil **Travieso** integrado como personalidad predeterminada.
-- Conserva las opciones de tamaño, velocidad y la notificación de detención.
+- Spike **se desplaza hasta el lateral** antes de iniciar la escalada o esconderse; no se teletransporta al borde.
+- La escalada mantiene la posición horizontal fija sobre el borde real, con velocidad vertical y salida de salto.
+- Al esconderse se oculta parcialmente en el límite del dispositivo y vuelve a aparecer.
+- La máquina de estados diferencia salto ascendente (JUMP), caída (FALL) y aterrizaje (LAND), con fotogramas y duración propios.
+- Si arrastras a Spike y lo sueltas, retoma la gravedad desde ese punto.
+- Añadidos botones de prueba para trepar, saltar, caer, esconderse, enfadarse y celebrar la carga. Están en la pantalla principal para poder comprobar cada animación.
+- Sin permisos de accesibilidad y sin inspección de otras aplicaciones.
 
-## Instalación
-Abre [GitHub Actions](https://github.com/rasekes86/SPIKE-ANDROID/actions/workflows/build-android.yml), selecciona la última compilación correcta, descarga `Spike-Android-APK`, extrae `app-debug.apk` e instálala. Permite mostrar sobre otras aplicaciones y pulsa «Soltar a Spike».
+## Compilación
 
-## Privacidad y límites
-No utiliza servicios de accesibilidad, ni accede al contenido de otras aplicaciones o a tus notificaciones. Solo usa la superposición autorizada y eventos generales de batería/carga. Los «bordes» corresponden a los límites aproximados de pantalla, no detecta iconos ni botones reales. La interacción táctil solo funciona dentro del área flotante de Spike.
+El atlas optimizado se almacena como `app/src/main/assets/sprites/spike_v31_atlas.png.b64`. GitHub Actions lo convierte a PNG **antes** de compilar. El asset original `spike_atlas.png` no se modifica.
 
-## Tecnología
-Android SDK 35, Kotlin, servicio `WindowManager.TYPE_APPLICATION_OVERLAY`, motor de comportamiento en `SpikeService.kt`, atlas original en `app/src/main/assets/sprites/spike_atlas.png`. Versión mínima Android 8 (API 26). APK de depuración para pruebas. La duración del servicio puede verse afectada por restricciones de batería del fabricante.
+En [Actions](https://github.com/rasekes86/SPIKE-ANDROID/actions/workflows/build-android.yml), elige la última ejecución correcta, entra en **Artifacts → Spike-Android-APK**, descomprime el ZIP e instala `app-debug.apk` en Android.
+
+## Limitaciones
+
+La app simula físicas contra los bordes de la pantalla, no sabe dónde están los iconos de otras aplicaciones. Sigue siendo necesario probar las transiciones en un dispositivo real, especialmente con gestos de navegación, distintas orientaciones y ahorro de batería.
