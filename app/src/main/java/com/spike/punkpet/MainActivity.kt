@@ -31,10 +31,10 @@ class MainActivity : Activity() {
         }
         setContentView(ScrollView(this).apply { addView(root) })
         label(root, "SPIKE", 40f, pink)
-        label(root, "EL ERIZO PUNK · v3.2 · VIDA PROPIA", 15f, Color.LTGRAY)
+        label(root, "EL ERIZO PUNK · v4.0 · VIDA PROPIA", 15f, Color.LTGRAY)
         root.addView(SpikeView(this).apply { state = SpikeView.State.WAVE }, LinearLayout.LayoutParams(-1, dp(200)))
-        label(root, "Ahora trepa solo al alcanzar el borde real de la pantalla.", 17f, Color.WHITE)
-        label(root, "Se han eliminado las barras falsas de los sprites. También hemos separado el salto, la caída y el aterrizaje.", 14f, Color.LTGRAY)
+        label(root, "Nuevo motor físico: movimiento continuo, contacto con los bordes, agarrarse, trepar, saltar y aterrizar.", 17f, Color.WHITE)
+        label(root, "Mantén pulsado a Spike 0,65 segundos para abrir su menú: Volver, Ocultar o Cerrar. Desde la notificación también puedes mostrarlo, ocultarlo y cerrarlo.", 14f, Color.LTGRAY)
         status = label(root, "", 14f, pink)
         button(root, "1 · PERMITIR SUPERPOSICIÓN") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -81,7 +81,7 @@ class MainActivity : Activity() {
             max = 100; progress = prefs.getInt("speed", 50)
             setOnSeekBarChangeListener(change { prefs.edit().putInt("speed", it).apply(); notifySettings() })
         })
-        label(root, "Tócalo para sorprenderlo, tres veces para enfadarlo o arrástralo: al soltarlo caerá con gravedad.", 13f, Color.LTGRAY)
+        label(root, "Toca a Spike para sorprenderlo, tres veces para enfadarlo o arrástralo. MANTÉN PULSADO PARA CERRARLO.", 13f, Color.LTGRAY)
     }
     private fun notifySettings() { sendBroadcast(Intent(SpikeService.ACTION_SETTINGS).setPackage(packageName)) }
     private fun change(action: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
