@@ -21,6 +21,8 @@ class SpikeView(context: Context) : View(context) {
             invalidate()
         }
     var facing = 1
+    var rotationDegrees = 0f
+    var animationIntensity = 1f
     var elapsed = 0f
     private var stateStartedAt = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
@@ -77,6 +79,19 @@ class SpikeView(context: Context) : View(context) {
         val src = Rect(left, top, left + cellW, top + cellH)
         val dst = RectF(0f, 0f, width.toFloat(), height.toFloat())
         canvas.save()
+        val t = (elapsed - stateStartedAt).coerceAtLeast(0f)
+        // Continuous pose blending over traditional frames: squash, stretch and idle breathing.
+        val squash = when (state) {
+            State.LAND -> 0.84f + 0.16f * (t / .42f).coerceIn(0f, 1f)
+            State.JUMP -> 1.07f
+            State.FALL -> 1.04f
+            State.WALK, State.MISCHIEF -> 1f + .035f * kotlin.math.sin(elapsed * 15f)
+            State.IDLE -> 1f + .018f * kotlin.math.sin(elapsed * 2.5f)
+            else -> 1f
+        }
+        val sw = (1f / squash).coerceIn(.86f, 1.2f)
+        canvas.scale(sw, squash, width / 2f, height * .92f)
+        canvas.rotate(rotationDegrees, width / 2f, height / 2f)
         if (facing < 0) canvas.scale(-1f, 1f, width / 2f, height / 2f)
         canvas.drawBitmap(image, src, dst, paint)
         canvas.restore()
