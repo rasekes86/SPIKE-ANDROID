@@ -1,30 +1,26 @@
-# SPIKE 4.0 — Vida Propia
+# SPIKE 5.0 — personaje articulado
 
-**Nueva arquitectura física y controles de cierre integrados.**
+Nueva implementación del erizo punk **con animación por articulaciones**, no un reproductor de sprites. La cabeza, orejas, cresta, cara, pañuelo, cuerpo, brazos y piernas se construyen como piezas vectoriales, organizadas en torno a pivotes de articulación.
 
-Mantiene el personaje punk original y sus atlas de sprites (18 + 32 poses), pero sustituye el movimiento aleatorio libre por un controlador determinista en `SpikePhysics.kt`. Las transiciones caminan físicamente hasta los bordes; no inventan líneas o paredes en mitad de la pantalla.
+## Qué ha cambiado
 
-## Movimiento y visuales
+- **Nuevo `SpikeRigView.kt`**: dibujo de Spike por capas y transformaciones independientes. Brazos y patas tienen ángulos distintos por estado; cabeza y cuerpo pueden girar por separado.
+- Animaciones de andar, trepar, elevar brazos, caer, aterrizar, saludar, enfadarse, dormir, agacharse y reaccionar.
+- Interpolación suave de las articulaciones, respiración en reposo y deformaciones elásticas.
+- El motor `SpikePhysics.kt` de la v4 se mantiene, con contacto en los bordes físicos de pantalla.
+- Menú flotante de pulsación larga para **Ocultar** y **Cerrar**, además de notificación con ambas opciones.
+- No se añaden permisos de accesibilidad.
 
-- Caminar, acercarse, agarrarse, trepar, colgarse, saltar, caer, aterrizar, esconderse y asomarse.
-- Los límites vienen de `WindowManager.currentWindowMetrics.bounds`.
-- Tiempo de simulación regularizado y gravedad independiente de los FPS.
-- Pequeñas deformaciones procedurales tipo squash & stretch, inclinación al caer y respiración sin generar PNG nuevos.
-- Comportamiento Travieso, reacciones al tacto, batería y carga.
-- Las poses originales se mantienen; todavía **no** existe un personaje esquelético/rig completo: ese trabajo artístico sigue siendo distinto del nuevo motor físico.
+## Limitaciones importantes
 
-## Cerrar u ocultar sin abrir la aplicación
+Este primer rig está **dibujado en Kotlin/Canvas**: no es un archivo nativo de Rive ni Spine. El personaje está articulado en código, pero es una nueva interpretación vectorial de Spike y necesita inspección visual real para calibrar proporciones y calidad. Los atlas PNG de las versiones anteriores se conservan en el repositorio para referencia, pero la superposición de la v5 emplea el rig vectorial.
 
-**Mantén pulsado a Spike ~650 ms** para abrir el menú flotante: Volver, Ocultar Spike, Cerrar Spike.
+No se puede garantizar que la animación se vea perfecta en todos los dispositivos basándose únicamente en una compilación correcta.
 
-La notificación Android también permite ocultar/mostrar y cerrar en cualquier momento. Ocultar retira la superposición pero conserva el servicio y la opción de mostrar; cerrar detiene el servicio.
+## APK
 
-## Privacidad y límites
+[Acciones de GitHub](https://github.com/rasekes86/SPIKE-ANDROID/actions/workflows/build-android.yml): descargar el artefacto `Spike-Android-APK` de una ejecución correcta, descomprimir `app-debug.apk` e instalarlo.
 
-No hay servicios de accesibilidad ni captura de pantalla. Android puede restringir las superposiciones en pantallas protegidas o con gestos del sistema. Algunas configuraciones de fabricantes de móviles limitan procesos en segundo plano.
+## Tests
 
-## Tests y APK
-
-GitHub Actions ejecuta `testDebugUnitTest` y `assembleDebug`. Descarga el archivo `app-debug.apk` en la ejecución de GitHub Actions que termine correctamente.
-
-**Pendiente de validar con pruebas físicas en un móvil:** sensación de movimiento, bordes y menú táctil.
+GitHub Actions ejecuta `gradle testDebugUnitTest` y `gradle assembleDebug`. Incluye tests para límites de pantalla, caída, trepada y escondites.
