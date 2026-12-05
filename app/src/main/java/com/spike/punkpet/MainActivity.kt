@@ -31,8 +31,8 @@ class MainActivity : Activity() {
         }
         setContentView(ScrollView(this).apply { addView(root) })
         label(root, "SPIKE", 40f, pink)
-        label(root, "EL ERIZO PUNK · v4.0 · VIDA PROPIA", 15f, Color.LTGRAY)
-        root.addView(SpikeView(this).apply { state = SpikeView.State.WAVE }, LinearLayout.LayoutParams(-1, dp(200)))
+        label(root, "EL ERIZO PUNK · v5.0 · ARTICULADO", 15f, Color.LTGRAY)
+        root.addView(SpikeRigView(this).apply { state = SpikeRigView.State.WAVE }, LinearLayout.LayoutParams(-1, dp(200)))
         label(root, "Nuevo motor físico: movimiento continuo, contacto con los bordes, agarrarse, trepar, saltar y aterrizar.", 17f, Color.WHITE)
         label(root, "Mantén pulsado a Spike 0,65 segundos para abrir su menú: Volver, Ocultar o Cerrar. Desde la notificación también puedes mostrarlo, ocultarlo y cerrarlo.", 14f, Color.LTGRAY)
         status = label(root, "", 14f, pink)
